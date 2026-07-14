@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A defensive self-check for Langflow CVE-2025-3248 exposure.">
+  <title>EXPOSECHECK — is your AI server exposed?</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #0b0e14;
+      --panel: #111620;
+      --panel-2: #151b27;
+      --line: #283244;
+      --text: #f4f7fb;
+      --muted: #8f9aad;
+      --cyan: #38bdf8;
+      --red: #ff4d4d;
+      --green: #35d07a;
+      --amber: #f5b741;
+      --sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { min-width: 320px; background: var(--ink); }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(rgba(56, 189, 248, .035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, .035) 1px, transparent 1px),
+        radial-gradient(circle at 52% 0%, rgba(56, 189, 248, .10), transparent 34rem),
+        var(--ink);
+      background-size: 44px 44px, 44px 44px, auto, auto;
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+
+    .shell {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font: 800 13px/1 var(--mono);
+      letter-spacing: .14em;
+    }
+
+    .brand-mark {
+      width: 15px;
+      height: 15px;
+      border: 3px solid var(--cyan);
+      box-shadow: 5px 5px 0 rgba(56, 189, 248, .22);
+      transform: rotate(45deg);
+    }
+
+    .utility {
+      color: var(--muted);
+      font: 600 11px/1 var(--mono);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(270px, .8fr);
+      gap: 56px;
+      align-items: end;
+      padding: 64px 0 42px;
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 20px;
+      color: var(--cyan);
+      font: 700 12px/1.4 var(--mono);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 28px;
+      height: 2px;
+      background: currentColor;
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 0;
+      font-size: clamp(48px, 7vw, 90px);
+      font-weight: 900;
+      letter-spacing: -.065em;
+      line-height: .91;
+    }
+
+    h1 span { color: var(--cyan); }
+
+    .hero-copy {
+      margin: 0 0 5px;
+      color: #b8c1d0;
+      font-size: 17px;
+      line-height: 1.65;
+    }
+
+    .hero-copy strong { color: var(--text); }
+
+    .warning {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 15px;
+      margin-bottom: 22px;
+      padding: 17px 18px;
+      border: 1px solid rgba(245, 183, 65, .5);
+      background: rgba(245, 183, 65, .07);
+      color: #f9d68f;
+      font: 650 13px/1.5 var(--mono);
+    }
+
+    .warning-icon {
+      color: var(--amber);
+      font-size: 18px;
+      line-height: 1.2;
+    }
+
+    .checker {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: rgba(17, 22, 32, .94);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, .32);
+    }
+
+    .checker-head {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 18px;
+      align-items: end;
+      padding: 25px 26px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .checker-label {
+      display: block;
+      margin-bottom: 11px;
+      color: var(--muted);
+      font: 700 11px/1 var(--mono);
+      letter-spacing: .11em;
+      text-transform: uppercase;
+    }
+
+    .input-wrap { display: flex; min-width: 0; }
+
+    input {
+      width: 100%;
+      min-width: 0;
+      height: 50px;
+      border: 1px solid var(--line);
+      border-right: 0;
+      border-radius: 0;
+      outline: none;
+      background: var(--ink);
+      color: var(--text);
+      padding: 0 16px;
+      font-family: var(--mono);
+      font-size: 14px;
+    }
+
+    input:focus { border-color: var(--cyan); box-shadow: inset 3px 0 0 var(--cyan); }
+
+    .check-button {
+      height: 50px;
+      flex: 0 0 auto;
+      border: 1px solid var(--cyan);
+      background: var(--cyan);
+      color: #061018;
+      padding: 0 22px;
+      cursor: pointer;
+      font: 850 12px/1 var(--mono);
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      transition: transform .15s ease, background .15s ease;
+    }
+
+    .check-button:hover { background: #7dd3fc; transform: translateY(-1px); }
+    .check-button:focus-visible, .demo-button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+    .check-button:disabled { cursor: wait; opacity: .65; transform: none; }
+
+    .demos { text-align: right; }
+    .demo-label { display: block; margin-bottom: 11px; color: var(--muted); font: 700 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+    .demo-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+
+    .demo-button {
+      height: 32px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: #cbd3df;
+      padding: 0 11px;
+      cursor: pointer;
+      font: 700 10px/1 var(--mono);
+      letter-spacing: .03em;
+      text-transform: uppercase;
+    }
+
+    .demo-button:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    .overall {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      min-height: 138px;
+      align-items: center;
+      padding: 27px 30px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(110deg, rgba(56, 189, 248, .09), transparent 44%);
+    }
+
+    .overall::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 5px;
+      background: var(--cyan);
+    }
+
+    .overall[data-state="fail"] { background: linear-gradient(110deg, rgba(255, 77, 77, .16), transparent 48%); }
+    .overall[data-state="fail"]::before { background: var(--red); }
+    .overall[data-state="pass"] { background: linear-gradient(110deg, rgba(53, 208, 122, .13), transparent 48%); }
+    .overall[data-state="pass"]::before { background: var(--green); }
+    .overall[data-state="warn"] { background: linear-gradient(110deg, rgba(245, 183, 65, .13), transparent 48%); }
+    .overall[data-state="warn"]::before { background: var(--amber); }
+
+    .overall-kicker { color: var(--muted); font: 700 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .overall h2 { margin: 9px 0 7px; color: var(--cyan); font-size: clamp(28px, 4vw, 48px); line-height: .95; letter-spacing: -.04em; }
+    .overall[data-state="fail"] h2 { color: var(--red); }
+    .overall[data-state="pass"] h2 { color: var(--green); }
+    .overall[data-state="warn"] h2 { color: var(--amber); }
+    .overall p { margin: 0; color: #aeb8c7; font-size: 14px; line-height: 1.5; }
+
+    .overall-code {
+      max-width: 300px;
+      overflow: hidden;
+      color: var(--muted);
+      font: 12px/1.5 var(--mono);
+      text-align: right;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .checks { margin: 0; }
+
+    .check-row {
+      display: grid;
+      grid-template-columns: 38px minmax(180px, .7fr) minmax(220px, 1.25fr) minmax(180px, .8fr);
+      gap: 17px;
+      align-items: center;
+      min-height: 96px;
+      padding: 18px 26px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .check-row:last-child { border-bottom: 0; }
+
+    .status-dot {
+      display: grid;
+      width: 30px;
+      height: 30px;
+      place-items: center;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font: 800 14px/1 var(--mono);
+    }
+
+    .check-row[data-state="pass"] .status-dot { border-color: rgba(53, 208, 122, .55); background: rgba(53, 208, 122, .1); color: var(--green); }
+    .check-row[data-state="fail"] .status-dot { border-color: rgba(255, 77, 77, .55); background: rgba(255, 77, 77, .1); color: var(--red); }
+    .check-row[data-state="warn"] .status-dot { border-color: rgba(245, 183, 65, .55); background: rgba(245, 183, 65, .1); color: var(--amber); }
+    .check-row[data-state="info"] .status-dot { border-color: rgba(56, 189, 248, .55); background: rgba(56, 189, 248, .1); color: var(--cyan); }
+
+    .row-label { margin: 0 0 7px; font-size: 14px; font-weight: 760; }
+    .endpoint { overflow: hidden; color: var(--muted); font: 11px/1.4 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .row-detail { color: #9ba6b8; font-size: 13px; line-height: 1.48; }
+    .row-verdict { font: 800 12px/1.4 var(--mono); letter-spacing: .025em; text-align: right; }
+    .check-row[data-state="pass"] .row-verdict { color: var(--green); }
+    .check-row[data-state="fail"] .row-verdict { color: var(--red); }
+    .check-row[data-state="warn"] .row-verdict { color: var(--amber); }
+    .check-row[data-state="info"] .row-verdict { color: var(--cyan); }
+
+    .aftercare {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 22px;
+      margin-top: 22px;
+    }
+
+    .fix, .method {
+      border: 1px solid var(--line);
+      background: rgba(17, 22, 32, .72);
+      padding: 22px 24px;
+    }
+
+    .fix-label, .method-label { display: block; margin-bottom: 10px; color: var(--cyan); font: 750 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+    .fix p, .method p { margin: 0; color: #bdc6d3; font-size: 14px; line-height: 1.6; }
+    .fix strong { color: var(--text); }
+    code { color: #d8e9f3; font-family: var(--mono); }
+
+    footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 30px;
+      margin-top: 30px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font: 11px/1.6 var(--mono);
+    }
+
+    footer span:last-child { text-align: right; }
+
+    @media (max-width: 800px) {
+      .shell { width: min(100% - 28px, 680px); padding-top: 20px; }
+      .hero { grid-template-columns: 1fr; gap: 24px; padding: 48px 0 32px; }
+      h1 { font-size: clamp(48px, 15vw, 74px); }
+      .checker-head { grid-template-columns: 1fr; align-items: stretch; }
+      .demos { text-align: left; }
+      .demo-buttons { justify-content: flex-start; }
+      .check-row { grid-template-columns: 36px 1fr; gap: 10px 13px; }
+      .row-detail, .row-verdict { grid-column: 2; }
+      .row-verdict { text-align: left; }
+      .aftercare { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 520px) {
+      .topbar .utility { display: none; }
+      .input-wrap { display: grid; }
+      input { border-right: 1px solid var(--line); border-bottom: 0; }
+      .check-button { width: 100%; }
+      .overall { grid-template-columns: 1fr; }
+      .overall-code { max-width: 100%; text-align: left; }
+      .checker-head, .check-row { padding-left: 18px; padding-right: 18px; }
+      footer { display: block; }
+      footer span { display: block; }
+      footer span:last-child { margin-top: 8px; text-align: left; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span> EXPOSECHECK</div>
+      <div class="utility">CVE-2025-3248 · DEFENSIVE ONLY</div>
+    </header>
+
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Langflow self-exposure check</p>
+        <h1 id="page-title">is your AI server <span>exposed?</span></h1>
+      </div>
+      <p class="hero-copy">Four benign checks. Zero payloads. Find the unlocked door associated with <strong>Langflow CVE-2025-3248</strong> before someone else does.</p>
+    </section>
+
+    <aside class="warning" aria-label="Authorization warning">
+      <span class="warning-icon" aria-hidden="true">!</span>
+      <span>Only run against servers you own or are authorized to test. This is a self-check, not a scanner or exploitation tool.</span>
+    </aside>
+
+    <aside class="warning" aria-label="Result scope warning">
+      <span class="warning-icon" aria-hidden="true">!</span>
+      <span>A passing result is scoped only to the authentication and version checks for CVE-2025-3248. It does not mean the server is generally safe.</span>
+    </aside>
+
+    <section class="checker" aria-label="Server exposure checker">
+      <div class="checker-head">
+        <form id="check-form">
+          <label class="checker-label" for="target">Your server base URL</label>
+          <div class="input-wrap">
+            <input id="target" name="target" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="http://localhost:7860" value="http://localhost:7860" required>
+            <button class="check-button" id="check-button" type="submit">Check my server</button>
+          </div>
+        </form>
+        <div class="demos">
+          <span class="demo-label">Offline local preview</span>
+          <div class="demo-buttons">
+            <button class="demo-button" type="button" data-demo="exposed">Demo: exposed</button>
+            <button class="demo-button" type="button" data-demo="patched">Demo: patched</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overall" id="overall" data-state="ready" role="status" aria-live="polite">
+        <div>
+          <span class="overall-kicker">CVE check result</span>
+          <h2 id="overall-verdict">READY TO CHECK</h2>
+          <p id="overall-summary">Enter a server you control, or load a local demo result.</p>
+        </div>
+        <div class="overall-code" id="overall-target">awaiting target</div>
+      </div>
+
+      <div class="checks" id="checks" aria-label="Check results"></div>
+    </section>
+
+    <section class="aftercare" aria-label="Remediation and method">
+      <div class="fix">
+        <span class="fix-label">The fix</span>
+        <p><strong>Upgrade Langflow to 1.3.0+, put it behind authentication, and take it off the public internet.</strong></p>
+      </div>
+      <div class="method">
+        <span class="method-label">Non-exploit probe</span>
+        <p>The auth probe sends only an empty JSON object to <code>/api/v1/validate/code</code>. It never sends code or an exploit payload.</p>
+      </div>
+    </section>
+
+    <footer>
+      <span>CLI recommended for reliable cross-origin checks.</span>
+      <span>Browser CORS or mixed-content rules may block a legitimate probe.</span>
+    </footer>
+  </main>
+
+  <script>
+    "use strict";
+
+    const PATCHED_VERSION = [1, 3, 0];
+    const TIMEOUT_MS = 7500;
+    const form = document.querySelector("#check-form");
+    const input = document.querySelector("#target");
+    const submit = document.querySelector("#check-button");
+    const checksNode = document.querySelector("#checks");
+    const overallNode = document.querySelector("#overall");
+    const overallVerdictNode = document.querySelector("#overall-verdict");
+    const overallSummaryNode = document.querySelector("#overall-summary");
+    const overallTargetNode = document.querySelector("#overall-target");
+
+    const symbols = { pass: "✓", fail: "!", warn: "?", info: "i", ready: "·" };
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
+      })[character]);
+    }
+
+    function normalizeBaseUrl(value) {
+      let inputValue = String(value || "").trim();
+      if (!inputValue) throw new Error("Enter a server URL.");
+      if (/^[a-z][a-z0-9+.-]*:/i.test(inputValue) && !/^https?:\/\//i.test(inputValue)) {
+        throw new Error("Only HTTP and HTTPS URLs are supported.");
+      }
+      if (!/^https?:\/\//i.test(inputValue)) inputValue = `http://${inputValue}`;
+      const url = new URL(inputValue);
+      if (!["http:", "https:"].includes(url.protocol)) throw new Error("Only HTTP and HTTPS URLs are supported.");
+      if (url.username || url.password) throw new Error("Do not put credentials in the URL.");
+      if (url.search || url.hash) throw new Error("Use a base URL without a query string or fragment.");
+      url.pathname = url.pathname.replace(/\/+$/, "") || "/";
+      return url;
+    }
+
+    function endpointUrl(baseUrl, endpoint) {
+      const url = new URL(baseUrl.toString());
+      url.pathname = `${url.pathname.replace(/\/+$/, "")}/${endpoint.replace(/^\/+/, "")}`;
+      return url;
+    }
+
+    async function request(url, options = {}) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      try {
+        return await fetch(url, { ...options, redirect: "manual", signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function parseVersion(raw) {
+      if (!raw) return null;
+      const candidates = [];
+      try {
+        const data = JSON.parse(raw);
+        if (typeof data === "string") candidates.push(data);
+        if (data && typeof data === "object") {
+          for (const key of ["version", "langflow_version", "package_version", "release"]) {
+            if (typeof data[key] === "string") candidates.push(data[key]);
+          }
+          candidates.push(JSON.stringify(data));
+        }
+      } catch {
+        candidates.push(raw);
+      }
+      for (const candidate of candidates) {
+        const match = String(candidate).match(
+          /(?:^|[^0-9])(\d+)\.(\d+)\.(\d+)((?:-?(?:alpha|beta|rc|a|b)[0-9A-Za-z.-]*)|(?:-[0-9A-Za-z.-]+)|(?:\+[0-9A-Za-z.-]+))?/i
+        );
+        if (match) return {
+          raw: match[0].replace(/^[^0-9]+/, ""),
+          parts: [Number(match[1]), Number(match[2]), Number(match[3])],
+          prerelease: Boolean(match[4] && !match[4].startsWith("+"))
+        };
+      }
+      return null;
+    }
+
+    function compareVersion(version) {
+      for (let index = 0; index < 3; index += 1) {
+        if (version.parts[index] > PATCHED_VERSION[index]) return 1;
+        if (version.parts[index] < PATCHED_VERSION[index]) return -1;
+      }
+      return version.prerelease ? -1 : 0;
+    }
+
+    function classifyHost(url) {
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      if (["localhost", "0.0.0.0", "::1"].includes(host) || /\.(localhost|local|internal|test)$/.test(host)) {
+        return { scope: "local", verdict: "LOCAL", detail: "Loopback or local-only hostname (based on the URL)." };
+      }
+      const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+      if (ipv4) {
+        const octets = ipv4.slice(1).map(Number);
+        const [a, b] = octets;
+        const privateIp = a === 10 || a === 127 || (a === 169 && b === 254) ||
+          (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+          (a === 100 && b >= 64 && b <= 127);
+        return privateIp
+          ? { scope: "private", verdict: "PRIVATE", detail: "Private, loopback, link-local, or carrier-grade NAT address." }
+          : { scope: "public", verdict: "PUBLIC", detail: "Public IP address. Confirm it really needs direct internet access." };
+      }
+      if (host.includes(":")) {
+        const privateIpv6 = host === "::1" || /^f[cd][0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host);
+        return privateIpv6
+          ? { scope: "private", verdict: "PRIVATE", detail: "Private, loopback, or link-local IPv6 address." }
+          : { scope: "public", verdict: "PUBLIC", detail: "Public IPv6 address. Confirm it really needs direct internet access." };
+      }
+      if (!host.includes(".")) return { scope: "local", verdict: "LOCAL", detail: "Single-label hostname; likely local, but DNS was not resolved." };
+      return { scope: "public", verdict: "PUBLIC HOSTNAME", detail: "Looks publicly addressable. This is a URL-only hint; no DNS lookup was performed." };
+    }
+
+    function scopeCheck(url) {
+      const result = classifyHost(url);
+      return {
+        key: "scope", label: "Network exposure hint", endpoint: url.hostname,
+        state: result.scope === "public" ? "info" : "pass", verdict: result.verdict,
+        detail: result.detail, scope: result.scope
+      };
+    }
+
+    async function checkReachability(url) {
+      try {
+        const response = await request(url);
+        return { key: "reachable", label: "Server reachable", endpoint: url.toString(), state: "pass",
+          verdict: `YES · HTTP ${response.status}`, detail: "The server returned an HTTP response.", status: response.status };
+      } catch (error) {
+        return { key: "reachable", label: "Server reachable", endpoint: url.toString(), state: "warn", verdict: "NO RESPONSE",
+          detail: error.name === "AbortError" ? "The request timed out." : `Request blocked or failed: ${error.message}` };
+      }
+    }
+
+    async function checkAuth(url) {
+      try {
+        const response = await request(endpointUrl(url, "/api/v1/validate/code"), {
+          method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: "{}"
+        });
+        const status = response.status;
+        if (status === 401 || status === 403) return {
+          key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "pass",
+          verdict: `PROTECTED · HTTP ${status}`, detail: "Rejected an unauthenticated empty request.", exposure: "protected", status
+        };
+        if ((status >= 200 && status < 300) || status === 400 || status === 422) return {
+          key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "fail",
+          verdict: `NO AUTH CHALLENGE · HTTP ${status}`,
+          detail: status === 400 || status === 422 ? "Empty body reached validation without an auth challenge. No code was sent." : "Accepted an unauthenticated empty request. No code was sent.",
+          exposure: "open", status
+        };
+        if (status >= 300 && status < 400) return {
+          key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "warn",
+          verdict: `REDIRECTED · HTTP ${status}`, detail: "Redirected; verify authentication manually.", exposure: "unknown", status
+        };
+        return { key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "warn",
+          verdict: `INCONCLUSIVE · HTTP ${status}`, detail: status === 404 ? "The endpoint was not found." : "Could not prove authentication is enforced.", exposure: "unknown", status };
+      } catch (error) {
+        return { key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "warn", verdict: "INCONCLUSIVE",
+          detail: "Browser CORS or mixed-content rules may have blocked this check. Use the CLI.", exposure: "unknown" };
+      }
+    }
+
+    async function checkVersion(url) {
+      try {
+        const response = await request(endpointUrl(url, "/api/v1/version"), { headers: { Accept: "application/json" } });
+        const raw = await response.text();
+        const version = parseVersion(raw);
+        if (!response.ok || !version) return { key: "version", label: "Langflow version", endpoint: "/api/v1/version", state: "warn",
+          verdict: response.ok ? "NOT DETECTED" : `UNKNOWN · HTTP ${response.status}`, detail: "Could not confirm a Langflow version. Verify it on the server.", versionStatus: "unknown" };
+        if (compareVersion(version) >= 0) return { key: "version", label: "Langflow version", endpoint: "/api/v1/version", state: "pass",
+          verdict: `v${version.raw} · PATCHED`, detail: "Meets the 1.3.0+ threshold for CVE-2025-3248.", versionStatus: "patched", version: version.raw };
+        return { key: "version", label: "Langflow version", endpoint: "/api/v1/version", state: "fail",
+          verdict: `v${version.raw} · VULNERABLE`, detail: "Older than 1.3.0. Upgrade even if another control blocks access.", versionStatus: "vulnerable", version: version.raw };
+      } catch (error) {
+        return { key: "version", label: "Langflow version", endpoint: "/api/v1/version", state: "warn", verdict: "NOT DETECTED",
+          detail: "Browser CORS or mixed-content rules may have blocked this check. Use the CLI.", versionStatus: "unknown" };
+      }
+    }
+
+    function overallVerdict(checks) {
+      const reachable = checks.find((check) => check.key === "reachable");
+      const auth = checks.find((check) => check.key === "auth");
+      const version = checks.find((check) => check.key === "version");
+      if (reachable?.state === "pass" && auth?.exposure === "open") return {
+        verdict: "EXPOSED", state: "fail", summary: "The validation endpoint answered without authentication."
+      };
+      if (reachable?.state === "pass" && auth?.exposure === "protected" && version?.versionStatus === "patched") return {
+        verdict: "PATCHED FOR CVE-2025-3248", state: "pass",
+        summary: "This narrow check found authentication required and Langflow 1.3.0+. This is not a general server-safety verdict."
+      };
+      return { verdict: "NEEDS ATTENTION", state: "warn", summary: "One or more checks were vulnerable, unavailable, or inconclusive." };
+    }
+
+    function render(result) {
+      overallNode.dataset.state = result.overall.state;
+      overallVerdictNode.textContent = result.overall.verdict;
+      overallSummaryNode.textContent = result.overall.summary;
+      overallTargetNode.textContent = result.demo ? `${result.target} · LOCAL DEMO` : result.target;
+      checksNode.innerHTML = result.checks.map((check) => `
+        <article class="check-row" data-state="${escapeHtml(check.state)}">
+          <div class="status-dot" aria-hidden="true">${symbols[check.state]}</div>
+          <div><h3 class="row-label">${escapeHtml(check.label)}</h3><div class="endpoint">${escapeHtml(check.endpoint)}</div></div>
+          <div class="row-detail">${escapeHtml(check.detail)}</div>
+          <div class="row-verdict">${escapeHtml(check.verdict)}</div>
+        </article>`).join("");
+    }
+
+    function renderMessage(verdict, summary, state = "warn") {
+      overallNode.dataset.state = state;
+      overallVerdictNode.textContent = verdict;
+      overallSummaryNode.textContent = summary;
+      overallTargetNode.textContent = "check not run";
+    }
+
+    function demoResult(mode) {
+      const exposed = mode === "exposed";
+      const target = exposed ? "http://127.0.0.1:7860/" : "http://127.0.0.1:7861/";
+      const checks = [
+        { key: "reachable", label: "Server reachable", endpoint: target, state: "pass", verdict: "YES · HTTP 200", detail: "Local demo fixture returned an HTTP response." },
+        exposed
+          ? { key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "fail", verdict: "NO AUTH CHALLENGE · HTTP 422", detail: "Empty body reached validation without an auth challenge. No code was sent.", exposure: "open" }
+          : { key: "auth", label: "Dangerous endpoint auth", endpoint: "/api/v1/validate/code", state: "pass", verdict: "PROTECTED · HTTP 401", detail: "Rejected an unauthenticated empty request.", exposure: "protected" },
+        exposed
+          ? { key: "version", label: "Langflow version", endpoint: "/api/v1/version", state: "fail", verdict: "v1.2.0 · VULNERABLE", detail: "Older than 1.3.0. Upgrade even if another control blocks access.", versionStatus: "vulnerable" }
+          : { key: "version", label: "Langflow version", endpoint: "/api/v1/version", state: "pass", verdict: "v1.3.0 · PATCHED", detail: "Meets the 1.3.0+ threshold for CVE-2025-3248.", versionStatus: "patched" },
+        { key: "scope", label: "Network exposure hint", endpoint: "127.0.0.1", state: "pass", verdict: "PRIVATE", detail: "Private, loopback, link-local, or carrier-grade NAT address.", scope: "private" }
+      ];
+      return { target, demo: true, checks, overall: overallVerdict(checks) };
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      let url;
+      try {
+        url = normalizeBaseUrl(input.value);
+      } catch (error) {
+        renderMessage("CHECK THE URL", error.message);
+        return;
+      }
+
+      submit.disabled = true;
+      submit.textContent = "Checking…";
+      overallNode.dataset.state = "ready";
+      overallVerdictNode.textContent = "CHECKING";
+      overallSummaryNode.textContent = "Sending four benign requests to your server…";
+      overallTargetNode.textContent = url.toString();
+      checksNode.innerHTML = "";
+
+      try {
+        const [reachable, auth, version] = await Promise.all([
+          checkReachability(url), checkAuth(url), checkVersion(url)
+        ]);
+        const checks = [reachable, auth, version, scopeCheck(url)];
+        render({ target: url.toString(), checks, overall: overallVerdict(checks) });
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "Check my server";
+      }
+    });
+
+    document.querySelectorAll("[data-demo]").forEach((button) => {
+      button.addEventListener("click", () => render(demoResult(button.dataset.demo)));
+    });
+
+    render(demoResult("exposed"));
+  </script>
+</body>
+</html>
